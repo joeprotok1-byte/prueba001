@@ -55,7 +55,7 @@ jobs:
           iptables -I FORWARD -s 10.77.0.0/16 -o "$sal" -j ACCEPT
           iptables -I FORWARD -s 10.77.0.0/16 -d 10.77.0.0/16 -j DROP
           iptables -t nat -A POSTROUTING -s 10.77.0.0/16 -o "$sal" -j MASQUERADE
-          limite() { tc ${4:-} qdisc add dev "$1" root netem rate "$2"mbit delay "${3% * *}ms" "$(cut -d' ' -f2 <<< "$3")ms" loss "${3##* }%" limit "$(awk -v m="$2" -v d="${3%% *}" 'BEGIN { n = int(m * 1e6 * (0.3 + d / 1000) / 12000); print n < 20 ? 20 : n }')"; }
+          limite() { tc ${4:-} qdisc add dev "$1" root netem rate "$2"mbit delay "${3% * *}ms" "$(cut -d' ' -f2 <<< "$3")ms" loss "${3##* }%" limit "$(awk -v m="$2" -v d="${3%% *}" 'BEGIN { n = int(m * 1e6 * (0.3 + d / 1000) / 12000); print (n < 20 ? 20 : n) }')"; }
           for ((v = 1; v <= VENTANAS; v++)); do
             tipo=${MEZCLA[((M - 1) * VENTANAS + v - 1 + BASE) % 20]}
             read -r baja sube resto <<< "${R[$tipo]}"
@@ -70,11 +70,11 @@ jobs:
             n=$(((v - 1) * MAQUINAS + M - 1)) orden=$n
             for t in $TANDAS; do IFS=: read -r cuantas a cada <<< "$t"; ((orden < cuantas)) && break; orden=$((orden - cuantas)); done
             (
-              sleep "$(awk -v x="$(date +%s.%N)" -v d="$DESDE" -v a="$a" -v c="$cada" -v o="$orden" 'BEGIN { s = d + a + c * o - x; print s > 0 ? s : 0 }')"
+              sleep "$(awk -v x="$(date +%s.%N)" -v d="$DESDE" -v a="$a" -v c="$cada" -v o="$orden" 'BEGIN { s = d + a + c * o - x; print (s > 0 ? s : 0) }')"
               timeout "$((HASTA - $(date +%s)))" ip netns exec "c$v" sudo -Hu "$SUDO_USER" google-chrome --headless=new --remote-debugging-port=0 \
                 --user-data-dir="/tmp/c$v" --no-first-run --mute-audio --autoplay-policy=no-user-gesture-required --window-size=480,360 \
                 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
-                "$URL$((BASE + n))-$tipo" > /dev/null 2>&1 || true
+                "$URL$((BASE + n))-$tipo" > /dev/null 2>&1 || [ $? = 124 ] || echo "ventana $v: se cerro antes"
             ) &
           done
           # Cuánto le cuesta a esta computadora: carga de sus núcleos y memoria libre.
